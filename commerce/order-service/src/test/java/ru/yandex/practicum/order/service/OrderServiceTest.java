@@ -18,7 +18,9 @@ import ru.yandex.practicum.order.dto.CreateOrderRequest;
 import ru.yandex.practicum.order.dto.OrderDto;
 import ru.yandex.practicum.order.dto.OrderItemRequest;
 import ru.yandex.practicum.order.entity.Order;
+import ru.yandex.practicum.order.exception.InventoryServiceUnavailableException;
 import ru.yandex.practicum.order.exception.OrderProcessingException;
+import ru.yandex.practicum.order.exception.ProductServiceUnavailableException;
 import ru.yandex.practicum.order.repository.OrderRepository;
 
 import java.math.BigDecimal;
@@ -158,6 +160,54 @@ class OrderServiceTest {
 
         verify(inventoryClient, never()).reserve(any());
         verify(orderRepository, never()).save(any(Order.class));
+    }
+
+    @Test
+    void shouldSavePendingConfirmationWhenProductServiceUnavailable() {
+        when(productClient.getProduct(5L))
+                .thenThrow(new ProductServiceUnavailableException(5L, new RuntimeException("connection refused")));
+        when(inventoryClient.reserve(any())).thenReturn(new InventoryResponse(true, 10, "Зарезервировано"));
+        when(orderRepository.save(any(Order.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        OrderDto result = orderService.create(request(new OrderItemRequest(5L, 2)));
+
+        assertThat(result.status())
+                .as("При технической недоступности каталога заказ должен сохраняться как PENDING_CONFIRMATION")
+                .isEqualTo("PENDING_CONFIRMATION");
+        assertThat(result.statusDetails())
+                .as("В деталях статуса должно быть указано, что требуется ручная проверка")
+                .containsIgnoringCase("ручной проверки");
+        assertThat(result.items())
+                .as("Связь с товаром сохраняется техническим названием и ценой 0")
+                .singleElement()
+                .satisfies(item -> {
+                    assertThat(item.productId()).isEqualTo(5L);
+                    assertThat(item.productName()).isEqualTo("Товар #5 (ожидает проверки)");
+                    assertThat(item.price()).isEqualByComparingTo("0");
+                });
+        assertThat(result.totalPrice())
+                .as("Итоговая стоимость при неизвестной цене равна нулю")
+                .isEqualByComparingTo("0.00");
+        verify(orderRepository).save(any(Order.class));
+    }
+
+    @Test
+    void shouldSavePendingConfirmationWhenInventoryServiceUnavailable() {
+        when(productClient.getProduct(1L))
+                .thenReturn(new ProductResponse(1L, "Smart Lamp", null, new BigDecimal("3490.00"), true));
+        when(inventoryClient.reserve(any()))
+                .thenThrow(new InventoryServiceUnavailableException("reserve", 1L, new RuntimeException("timeout")));
+        when(orderRepository.save(any(Order.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        OrderDto result = orderService.create(request(new OrderItemRequest(1L, 1)));
+
+        assertThat(result.status())
+                .as("При технической недоступности склада заказ должен сохраняться как PENDING_CONFIRMATION")
+                .isEqualTo("PENDING_CONFIRMATION");
+        assertThat(result.statusDetails())
+                .as("В деталях статуса должно быть указано, что требуется ручная проверка")
+                .containsIgnoringCase("ручной проверки");
+        verify(orderRepository).save(any(Order.class));
     }
 
     private static CreateOrderRequest request(OrderItemRequest... items) {

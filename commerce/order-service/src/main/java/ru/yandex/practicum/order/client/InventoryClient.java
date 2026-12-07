@@ -7,7 +7,11 @@ import ru.yandex.practicum.order.client.dto.InventoryResponse;
 import ru.yandex.practicum.order.client.dto.ReleaseRequest;
 import ru.yandex.practicum.order.client.dto.ReserveRequest;
 
-@FeignClient(name = "inventory-service", path = "/api/inventory")
+@FeignClient(
+        name = "inventory-service",
+        path = "/api/inventory",
+        fallbackFactory = InventoryClientFallbackFactory.class
+)
 public interface InventoryClient {
 
     @PostMapping("/reserve")
