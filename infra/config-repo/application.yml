@@ -24,6 +24,10 @@ logging:
       apache.kafka: WARN
 
 eureka:
+  instance:
+    # Уникальный instance-id на каждый запуск: сервисы стартуют на случайных портах,
+    # и без этого несколько экземпляров одного сервиса перезаписывают друг друга в Eureka
+    instance-id: ${spring.application.name}:${random.value}
   client:
     serviceUrl:
       defaultZone: http://localhost:8761/eureka/
