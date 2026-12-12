@@ -1,0 +1,61 @@
+spring:
+  cloud:
+    config:
+      enabled: false
+    discovery:
+      enabled: false
+    gateway:
+      discovery:
+        locator:
+          enabled: false
+      globalcors:
+        add-to-simple-url-handler-mapping: true
+        cors-configurations:
+          '[/**]':
+            allowed-origins:
+              - http://localhost:5173
+            allowed-methods:
+              - GET
+              - POST
+              - PUT
+              - PATCH
+              - DELETE
+              - OPTIONS
+            allowed-headers:
+              - '*'
+            allow-credentials: true
+      routes:
+        - id: product-service
+          uri: forward:/test-backend
+          predicates:
+            - Path=/api/products/**,/api/categories/**
+        - id: inventory-service
+          uri: forward:/test-backend
+          predicates:
+            - Path=/api/inventory/**
+        - id: order-service
+          uri: forward:/test-backend
+          predicates:
+            - Path=/api/orders/**
+
+eureka:
+  client:
+    enabled: false
+
+app:
+  security:
+    users:
+      - username: ivan
+        password: ivan
+        roles:
+          - USER
+      - username: anna
+        password: anna
+        roles:
+          - USER
+          - ADMIN
+
+logging:
+  level:
+    root: WARN
+    ru.yandex.practicum.gateway: DEBUG
